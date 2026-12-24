@@ -1,22 +1,44 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Fake News Detection</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-    <div class="container">
-        <h1>Fake News Detection</h1>
-        <form method="post">
-            <label for="news">Enter the news:</label>
-            <textarea name="news" id="news" rows="5"></textarea>
-            <br>
-            <input type="submit" value="Check">
-        </form>
-        {% if result %}
-        <h2>Result:</h2>
-        <p>{{ result }}</p>
-        {% endif %}
-    </div>
-</body>
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>News Lens | Fake news detection</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<header><strong>◉ News Lens</strong><small>FAKE NEWS DETECTION</small></header>
+<main>
+<h1>Read between the lines.</h1>
+<p>Compare how four machine learning models classify an English news article.</p>
+<div class="grid">
+<form method="post" action="#results">
+<label for="news">Article text</label>
+<textarea id="news" name="news" required maxlength="30000" placeholder="Paste a few paragraphs here. Include the article body for a more useful comparison.">{{ news }}</textarea>
+<div class="row"><small id="count"></small><a href="/">Clear</a></div>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<button>Analyze article <span>→</span></button>
+</form>
+<section id="results" aria-label="Model results">
+<small>MODEL COMPARISON</small>
+<h2>{{ summary or 'Awaiting text' }}</h2>
+{% for name in (votes or ['Logistic regression','Decision tree','Gradient boosting','Random forest']) %}
+<div class="row vote">{{ name }}
+{% if votes %}<b class="v{{ votes[name] }}">{{ 'Real' if votes[name] else 'Fake' }}</b>{% else %}<span>—</span>{% endif %}</div>
+{% endfor %}
+<p>Models compare writing patterns with labeled examples. Even unanimous votes can be wrong. Verify claims with independent sources.</p>
+</section>
+</div>
+<details><summary>How does this work?</summary>
+<p>The app removes links and numbers, then uses TF-IDF to measure how distinctive words are. Each classifier votes once. Three or four matching votes determine the result. The app does not search the web or check facts.</p></details>
+</main>
+<script>
+const field = document.querySelector('textarea');
+function updateCount() {
+  document.querySelector('#count').textContent = field.value.length.toLocaleString('en-US') + ' / 30,000 characters';
+}
+field.addEventListener('input', () => {
+  updateCount();
+  document.querySelector('[role=alert]')?.remove();
+  {% if votes %}document.querySelector('h2').textContent = 'Previous result';{% endif %}
+});
+updateCount();
+</script>
 </html>

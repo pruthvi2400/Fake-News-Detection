@@ -1,154 +1,72 @@
-
-
-# Copy and paste the entire backend code here
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-import nltk as nlp
+﻿import csv
 import re
-import string
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score
-from sklearn.metrics import classification_report
+from functools import lru_cache
+from pathlib import Path
 
-
-df_fake = pd.read_csv("Fake.csv")
-df_true = pd.read_csv("True.csv")
-df_fake.head()
-
-
-df_true["text"] = df_true["text"].replace("(Reuters)","",regex=True)
-df_true.head()
-## The String "()" still remains in the text column to be removed which i take care of during the NLP part done below
-
-
-df_fake["target"] = 0
-df_true["target"] = 1
-
-
-df_true.head(10)
-
-
-df_fake.head(10)
-
-
-
-
-df_fake = df_fake.drop(["title","subject","date"],axis = 1)
-df_true = df_true.drop(["title","subject","date"],axis = 1)
-
-
-
-df = pd.concat([df_fake,df_true],axis = 0)
-
-
-df.head(10)
-
-
-
-df = df.sample(frac=1)
-df.head(10)
-
-df.reset_index(inplace=True)
-df.drop(["index"], axis = 1, inplace = True)
-df.head(10)
-
-
-def wordopt(text):
-    text = text.lower()
-    text = re.sub('\[.*?\]','',text)
-    # This is where i remove the "()" from the text column. You can do in whatever way you want 
-    # The key is to remove the "(Reuters)" string as it is present in all text of True.csv.
-    # The Model during the training part can memorize it and perfrom great in training and badly when other testing input is given.
-    text = re.sub('[()]','',text)
-    text = re.sub('\\W',' ',text)
-    text = re.sub('https?://\S+|www\.\S+', '', text)
-    text = re.sub('<.*?>+', '', text)
-    text = re.sub('[%s]' % re.escape(string.punctuation), '', text)
-    text = re.sub('\n', '', text)
-    text = re.sub('\w*\d\w*', '', text)
-    return text
-
-
-
-df["text"] = df["text"].apply(wordopt)
-df.head(100)
-
-
-
-X = df["text"]
-Y = df["target"]
-X.shape
-
-
-X_train,x_test,Y_train,y_test = train_test_split(X,Y,test_size=0.25)
-X_train.shape
-
-
-
-
+import joblib
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
-print(X_train)
-vectorization = TfidfVectorizer()
-analyze = vectorization.build_analyzer()
-print(analyze(X_train[0]))
-xv_train = vectorization.fit_transform(X_train)
-xv_test = vectorization.transform(x_test)
-#print(xv_train.shape)
-#print(xv_test.shape)
-
-
 from sklearn.linear_model import LogisticRegression
-lr = LogisticRegression()
-lr.fit(xv_train,Y_train)
-lr.score(xv_test,y_test)
-y_test,lr.predict(xv_test)
-
-
+from sklearn.model_selection import train_test_split
 from sklearn.tree import DecisionTreeClassifier
-dtc = DecisionTreeClassifier()
-dtc.fit(xv_train,Y_train)
-xv_test,y_test
-y_test,dtc.predict(xv_test)
+
+ROOT = Path(__file__).resolve().parent
+CACHE = ROOT / "models.joblib"
 
 
-from sklearn.ensemble import GradientBoostingClassifier
-gclf = GradientBoostingClassifier()
-gclf.fit(xv_train,Y_train)
-gclf.score(xv_test,y_test)
-y_test,gclf.predict(xv_test)
+def clean(text):
+    text = re.sub(r"https?://\S+|www\.\S+|<[^>]*>|\breuters\b", " ", text.lower())
+    return " ".join(re.findall(r"\b[a-z]{2,}\b", text))
 
 
-from sklearn.ensemble import RandomForestClassifier
-rclf = RandomForestClassifier()
-rclf.fit(xv_train,Y_train)
-rclf.score(xv_test,y_test)
-y_test,rclf.predict(xv_test)
+def train():
+    csv.field_size_limit(10_000_000)
+    articles = {}
+    for label, filename in enumerate(("Fake.csv", "True.csv")):
+        with (ROOT / filename).open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream):
+                body = clean(row["text"] or "")
+                if body:
+                    articles[body] = label if articles.get(body, label) == label else None
+
+    x, y = zip(*((s, n) for s, n in articles.items() if n is not None))
+    train_x, test_x, train_y, test_y = train_test_split(
+        x, y, stratify=y, random_state=42, test_size=0.25
+    )
+    vectorizer = TfidfVectorizer(min_df=5, max_features=20000)
+    features = vectorizer.fit_transform(train_x)
+    test = vectorizer.transform(test_x)
+    models = {
+        "Logistic regression": LogisticRegression(max_iter=500),
+        "Decision tree": DecisionTreeClassifier(max_depth=16, random_state=42),
+        "Gradient boosting": GradientBoostingClassifier(
+            n_estimators=50, max_features="sqrt", random_state=42
+        ),
+        "Random forest": RandomForestClassifier(n_estimators=80, random_state=42, n_jobs=2),
+    }
+    for name, model in models.items():
+        model.fit(features, train_y)
+        print(f"{name} holdout accuracy: {model.score(test, test_y):.2%}", flush=True)
+    temp = CACHE.with_suffix(".tmp.joblib")
+    joblib.dump((vectorizer, models), temp)
+    temp.replace(CACHE)
+    return vectorizer, models
 
 
+@lru_cache(maxsize=1)
+def load_models():
+    if CACHE.exists():
+        return joblib.load(CACHE)
+    return train()
 
 
-def output_lable(n):
-    if n == 0:
-        return "Fake News"
-    elif n == 1:
-        return "Not A Fake News"
-    
+def predict(body):
+    vectorizer, models = load_models()
+    features = vectorizer.transform([body])
+    if not features.nnz:
+        return None
+    return {name: int(model.predict(features)[0]) for name, model in models.items()}
 
 
-def manual_testing(news):
-    testing_news = {"text":[news]}
-    new_def_test = pd.DataFrame(testing_news)
-    new_def_test["text"] = new_def_test["text"].apply(wordopt) 
-    new_x_test = new_def_test["text"]
-    new_xv_test = vectorization.transform(new_x_test)
-    pred_LR = lr.predict(new_xv_test)
-    pred_DT = dtc.predict(new_xv_test)
-    pred_GBC = gclf.predict(new_xv_test)
-    pred_RFC = rclf.predict(new_xv_test)
-
-    result = "\n\nLR Prediction: {} \nDT Prediction: {} \nGBC Prediction: {} \nRFC Prediction: {}".format(output_lable(pred_LR[0]),
-                                                                                                           output_lable(pred_DT[0]), 
-                                                                                                           output_lable(pred_GBC[0]), 
-                                                                                                           output_lable(pred_RFC[0]))
-    return result
+if __name__ == "__main__":
+    train()

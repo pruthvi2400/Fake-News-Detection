@@ -1,159 +1,30 @@
-# Fake News Detection Web Application
+﻿# News Lens · Fake News Detection
 
-A machine learning-powered web application that detects fake news using multiple classification algorithms. The application is built with Flask and uses various ML models including Logistic Regression, Decision Tree, Gradient Boosting, and Random Forest classifiers.
+A local Flask app for comparing four text classifiers. Paste at least ten English words from an article and select **Analyze article**. A majority of three or four votes determines the displayed prediction. A tie appears as **Even split**.
 
-## Features
+## Run on Windows
 
-- **Multi-Model Prediction**: Uses 4 different machine learning algorithms for comprehensive analysis
-- **Real-time Detection**: Instant fake news detection through a web interface
-- **Text Preprocessing**: Advanced NLP preprocessing including text cleaning and TF-IDF vectorization
-- **User-friendly Interface**: Clean and responsive web interface for easy interaction
+With Python 3.10 installed, open PowerShell in this folder.
 
-## Machine Learning Models
-
-The application employs four different classifiers:
-
-1. **Logistic Regression (LR)**: Linear classification algorithm
-2. **Decision Tree Classifier (DT)**: Tree-based classification
-3. **Gradient Boosting Classifier (GBC)**: Ensemble boosting method
-4. **Random Forest Classifier (RFC)**: Ensemble bagging method
-
-## Dataset Requirements
-
-The application requires two CSV files:
-- `Fake.csv`: Contains fake news articles
-- `True.csv`: Contains legitimate news articles
-
-Both datasets should have the following columns:
-- `title`: Article title
-- `text`: Article content
-- `subject`: News category
-- `date`: Publication date
-
-## Installation
-
-### Prerequisites
-
-- Python 3.7+
-- pip package manager
-
-### Dependencies
-
-Install the required packages using pip:
-
-```bash
-pip install flask pandas numpy matplotlib nltk scikit-learn
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -B app.py
 ```
 
-### NLTK Data
+After setup, double-click **Start News Lens.cmd** and visit http://127.0.0.1:5000 when Flask starts. Use Ctrl+C to stop the local server.
 
-Download required NLTK data:
+The first launch trains the models from Fake.csv and True.csv and can take several minutes. Later launches reuse models.joblib. Only load caches you generated yourself. After changing the datasets, dependencies or training code, stop the server and rebuild the cache.
 
-```python
-import nltk
-nltk.download('punkt')
-nltk.download('stopwords')
+```powershell
+.\.venv\Scripts\python.exe -B fakenews.py
+.\.venv\Scripts\python.exe -B -m unittest -v
 ```
 
-## Project Structure
+## Method and limitations
 
-```
-fake-news-detection/
-│
-├── app.py                 # Flask application
-├── fakenews.py           # ML model training and prediction
-├── Fake.csv              # Fake news dataset
-├── True.csv              # Legitimate news dataset
-├── static/
-│   └── style.css         # CSS styling
-├── templates/
-│   └── index.html        # HTML template
-└── README.md             # Project documentation
-```
+The training script reads the text column, removes links, HTML tags, numbers and the Reuters name, and keeps English alphabetic tokens. It drops empty articles, collapses identical cleaned texts and excludes conflicting labels. A stratified 75/25 split with seed 42 keeps the test articles out of TF-IDF fitting.
 
-## Usage
+Logistic regression, decision tree, gradient boosting and random forest each cast one vote. The training command prints each model's accuracy on the held-out portion. The saved models use the training portion only.
 
-### Running the Application
-
-1. **Clone the repository**:
-   ```bash
-   git clone <repository-url>
-   cd fake-news-detection
-   ```
-
-2. **Ensure datasets are in place**:
-   - Place `Fake.csv` and `True.csv` in the root directory
-
-3. **Run the Flask application**:
-   ```bash
-   python app.py
-   ```
-
-4. **Access the application**:
-   - Open your web browser
-   - Navigate to `http://localhost:5000`
-
-### Using the Interface
-
-1. Enter or paste the news article text in the textarea
-2. Click the "Check" button
-3. View the predictions from all four models
-
-## How It Works
-
-### Data Preprocessing
-
-1. **Data Loading**: Loads fake and true news datasets
-2. **Text Cleaning**: Removes URLs, HTML tags, punctuation, and special characters
-3. **Labeling**: Assigns labels (0 for fake, 1 for real)
-4. **Feature Extraction**: Uses TF-IDF vectorization to convert text to numerical features
-
-### Model Training
-
-The application trains four different classifiers on the preprocessed data:
-- Each model learns from the same training set
-- Models are evaluated on a test set (25% of data)
-- All models are saved in memory for real-time predictions
-
-### Prediction Process
-
-1. User input is preprocessed using the same cleaning pipeline
-2. Text is transformed using the fitted TF-IDF vectorizer
-3. All four models make predictions on the processed text
-4. Results are displayed showing each model's prediction
-
-## Text Preprocessing Steps
-
-The `wordopt()` function performs:
-- Converts text to lowercase
-- Removes square brackets and content
-- Removes parentheses (including Reuters mentions)
-- Removes URLs and HTML tags
-- Removes punctuation and special characters
-- Removes numbers and newlines
-
-## Model Performance
-
-Each model provides binary classification:
-- **0**: Fake News
-- **1**: Not Fake News 
-
-The application displays predictions from all models, allowing users to see consensus or disagreement between different algorithms.
-
-## Technical Details
-
-### Backend (`fakenews.py`)
-- Data preprocessing and model training
-- TF-IDF vectorization for feature extraction
-- Multiple classifier implementation
-- Prediction function for new text input
-
-### Frontend (`app.py`)
-- Flask web application setup
-- Route handling for GET/POST requests
-- Integration with ML backend
-
-### Styling (`static/style.css`)
-- Responsive design
-- Clean and professional appearance
-- Form styling and result display
+The labels come from the filenames. Style, topic and source can influence predictions. Similar stories may occur across the split. Results do not establish factual accuracy or predict performance on current events. Check claims against primary sources before sharing.
